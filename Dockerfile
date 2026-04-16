@@ -5,6 +5,8 @@ COPY package*.json ./
 RUN npm install
 COPY . .
 RUN npm run build
+# Verificar se a pasta dist foi criada
+RUN ls -la /app/dist
 
 # Estágio 2: Backend e Runtime (Python + Blender)
 FROM python:3.11-slim
@@ -28,8 +30,11 @@ COPY --from=frontend-builder /app/dist ./dist
 # Copiar o restante do código do backend
 COPY . .
 
-# Expor a porta (Render usa a variável de ambiente PORT, padrão 10000)
+# Criar pastas necessárias
+RUN mkdir -p uploads outputs
+
+# Expor a porta
 EXPOSE 10000
 
-# Comando para rodar com Gunicorn
-CMD ["gunicorn", "--bind", "0.0.0.0:10000", "app:app"]
+# Comando para rodar com Gunicorn usando a porta do Render
+CMD gunicorn --bind 0.0.0.0:${PORT:-10000} app:app

@@ -2,16 +2,22 @@ import bpy
 import sys
 import os
 
+def print_progress(progress, message):
+    print(f"PROGRESS:{progress}:{message}")
+    sys.stdout.flush()
+
 def convert_blend_to_glb(input_path, output_path):
-    # Clear existing mesh objects in the scene (optional, but good for clean export)
-    # Actually, we want to export what's in the blend file, so we don't clear.
-    
     try:
+        print_progress(10, "Preparando ambiente Blender...")
         # Ensure the output directory exists
         os.makedirs(os.path.dirname(output_path), exist_ok=True)
         
+        print_progress(30, f"Lendo arquivo: {os.path.basename(input_path)}")
+        # Note: In background mode with input file provided in command line, 
+        # Blender already loads the file. But we can be explicit if needed.
+        
+        print_progress(60, "Processando malhas e materiais...")
         # Export settings for optimization
-        # We use glTF 2.0 export
         bpy.ops.export_scene.gltf(
             filepath=output_path,
             export_format='GLB',
@@ -22,13 +28,11 @@ def convert_blend_to_glb(input_path, output_path):
             export_morph=True,
             export_cameras=False,
             export_lights=False,
-            # Compression (requires Draco, which might not be in all Blender builds)
-            # export_draco_mesh_compression_enable=True, 
         )
-        print(f"Successfully converted {input_path} to {output_path}")
+        print_progress(100, "Conversão finalizada com sucesso!")
         return True
     except Exception as e:
-        print(f"Error during conversion: {str(e)}")
+        print(f"ERROR: {str(e)}")
         return False
 
 if __name__ == "__main__":

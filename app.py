@@ -9,8 +9,8 @@ from werkzeug.utils import secure_filename
 base_dir = os.path.abspath(os.path.dirname(__file__))
 static_dir = os.path.join(base_dir, 'dist')
 
-# static_url_path='' allows serving assets from the root (e.g., /assets/...)
-app = Flask(__name__, static_folder=static_dir, static_url_path='')
+# Set static_url_path to '/' to serve assets from the root
+app = Flask(__name__, static_folder=static_dir, static_url_path='/')
 
 # Configuration
 UPLOAD_FOLDER = os.path.join(base_dir, 'uploads')
@@ -28,15 +28,27 @@ os.makedirs(OUTPUT_FOLDER, exist_ok=True)
 # Task storage (in-memory for simplicity, use Redis/DB for production)
 tasks = {}
 
+@app.route('/api/health')
+def health():
+    static_exists = os.path.exists(app.static_folder)
+    index_exists = os.path.exists(os.path.join(app.static_folder, 'index.html')) if static_exists else False
+    return jsonify({
+        "status": "ok",
+        "static_folder": app.static_folder,
+        "static_exists": static_exists,
+        "index_exists": index_exists,
+        "files": os.listdir(app.static_folder) if static_exists else []
+    })
+
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 def process_conversion(task_id, input_path, output_path):
     tasks[task_id]['status'] = 'processing'
+    tasks[task_id]['progress'] = 0
+    tasks[task_id]['logs'] = []
     
     try:
-        # Command to run Blender in headless mode
-        # Note: 'blender' must be in the PATH
         command = [
             'blender',
             '--background',
@@ -50,18 +62,35 @@ def process_conversion(task_id, input_path, output_path):
         process = subprocess.Popen(
             command,
             stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True
+            stderr=subprocess.STDOUT, # Merge stderr into stdout
+            text=True,
+            bufsize=1,
+            universal_newlines=True
         )
-        stdout, stderr = process.communicate()
+        
+        for line in process.stdout:
+            line = line.strip()
+            if line.startswith("PROGRESS:"):
+                parts = line.split(":", 2)
+                if len(parts) >= 3:
+                    progress = int(parts[1])
+                    message = parts[2]
+                    tasks[task_id]['progress'] = progress
+                    tasks[task_id]['logs'].append(message)
+                    print(f"Task {task_id} Progress: {progress}% - {message}")
+            elif line.startswith("ERROR:"):
+                tasks[task_id]['error'] = line.replace("ERROR:", "").strip()
+            
+        process.wait()
         
         if process.returncode == 0:
             tasks[task_id]['status'] = 'done'
+            tasks[task_id]['progress'] = 100
             tasks[task_id]['output_file'] = os.path.basename(output_path)
         else:
             tasks[task_id]['status'] = 'error'
-            tasks[task_id]['error'] = stderr or stdout or "Unknown error during conversion"
-            print(f"Conversion error: {tasks[task_id]['error']}")
+            if 'error' not in tasks[task_id]:
+                tasks[task_id]['error'] = "Blender process failed"
             
     except Exception as e:
         tasks[task_id]['status'] = 'error'
@@ -71,11 +100,17 @@ def process_conversion(task_id, input_path, output_path):
 @app.route('/', defaults={'path': ''})
 @app.route('/<path:path>')
 def serve(path):
-    # If the path exists in the static folder, serve it
-    if path != "" and os.path.exists(os.path.join(app.static_folder, path)):
-        return send_from_directory(app.static_folder, path)
-    # Otherwise, serve index.html (standard SPA pattern)
-    return send_from_directory(app.static_folder, 'index.html')
+    # If a specific file is requested and exists, Flask's static_url_path='/' 
+    # will handle it automatically for files in the static_folder.
+    # This route handles the root and SPA fallbacks.
+    
+    if path == "" or not os.path.exists(os.path.join(app.static_folder, path)):
+        index_path = os.path.join(app.static_folder, 'index.html')
+        if os.path.exists(index_path):
+            return send_from_directory(app.static_folder, 'index.html')
+        return f"Frontend build (index.html) not found in {app.static_folder}", 404
+    
+    return send_from_directory(app.static_folder, path)
 
 @app.route('/api/upload', methods=['POST'])
 def upload_file():

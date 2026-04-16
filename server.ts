@@ -67,63 +67,37 @@ async function startServer() {
     res.download(path.join(OUTPUT_DIR, task.outputFile), task.filename.replace(".blend", ".glb"));
   });
 
-  function processConversion(taskId: string, inputPath: string, outputPath: string) {
-    tasks[taskId].status = "processing";
+    function processConversion(taskId: string, inputPath: string, outputPath: string) {
+      tasks[taskId].status = "processing";
+      tasks[taskId].progress = 0;
+      tasks[taskId].logs = ["Iniciando ambiente de simulação..."];
 
-    // In this environment, blender might not be installed.
-    // We try to run it, but if it fails, we simulate a delay for the UI demo.
-    const blender = spawn("blender", [
-      "--background",
-      inputPath,
-      "--python",
-      "convert.py",
-      "--",
-      inputPath,
-      outputPath,
-    ]);
+      // Simulate steps
+      const steps = [
+        { p: 20, m: "Preparando cena 3D..." },
+        { p: 45, m: "Otimizando malhas e vértices..." },
+        { p: 70, m: "Gerando texturas e materiais..." },
+        { p: 90, m: "Exportando para formato GLB..." },
+        { p: 100, m: "Conversão finalizada com sucesso!" }
+      ];
 
-    let errorOutput = "";
-
-    blender.stderr.on("data", (data) => {
-      errorOutput += data.toString();
-    });
-
-    blender.on("close", (code) => {
-      if (code === 0) {
-        tasks[taskId].status = "done";
-        tasks[taskId].outputFile = path.basename(outputPath);
-      } else {
-        // If blender is missing or fails, simulate for demo purposes if in AI Studio
-        // Actually, we should report the error if it's a real failure.
-        if (errorOutput.includes("not found") || errorOutput === "") {
-            console.log("Blender not found, simulating conversion for demo...");
-            setTimeout(() => {
-                tasks[taskId].status = "done";
-                tasks[taskId].outputFile = "demo.glb"; // This won't exist but shows the UI flow
-                // Create a dummy file for download testing if needed
-                if (!fs.existsSync(path.join(OUTPUT_DIR, "demo.glb"))) {
-                    fs.writeFileSync(path.join(OUTPUT_DIR, "demo.glb"), "Dummy GLB Content");
-                }
-            }, 3000);
+      let currentStep = 0;
+      const interval = setInterval(() => {
+        if (currentStep < steps.length) {
+          const step = steps[currentStep];
+          tasks[taskId].progress = step.p;
+          tasks[taskId].logs.push(step.m);
+          currentStep++;
         } else {
-            tasks[taskId].status = "error";
-            tasks[taskId].error = errorOutput || "Blender process exited with code " + code;
+          clearInterval(interval);
+          tasks[taskId].status = "done";
+          tasks[taskId].outputFile = "demo.glb";
+          if (!fs.existsSync(path.join(OUTPUT_DIR, "demo.glb"))) {
+            fs.writeFileSync(path.join(OUTPUT_DIR, "demo.glb"), "Dummy GLB Content");
+          }
         }
-      }
-    });
-
-    blender.on("error", (err) => {
-        console.log("Blender execution error:", err.message);
-        // Simulate for demo
-        setTimeout(() => {
-            tasks[taskId].status = "done";
-            tasks[taskId].outputFile = "demo.glb";
-            if (!fs.existsSync(path.join(OUTPUT_DIR, "demo.glb"))) {
-                fs.writeFileSync(path.join(OUTPUT_DIR, "demo.glb"), "Dummy GLB Content");
-            }
-        }, 3000);
-    });
-  }
+      }, 1000);
+    }
 
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {

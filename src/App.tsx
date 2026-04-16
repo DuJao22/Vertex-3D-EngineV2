@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import '@google/model-viewer';
 import { 
   Upload, 
   FileBox, 
@@ -11,7 +12,9 @@ import {
   Cpu, 
   Zap,
   ArrowRight,
-  ShieldCheck
+  ShieldCheck,
+  Eye,
+  X
 } from 'lucide-react';
 
 type TaskStatus = 'pending' | 'processing' | 'done' | 'error';
@@ -21,6 +24,8 @@ interface Task {
   status: TaskStatus;
   filename: string;
   error?: string;
+  progress?: number;
+  logs?: string[];
 }
 
 export default function App() {
@@ -138,8 +143,69 @@ export default function App() {
     window.location.href = `/api/download/${id}`;
   };
 
+  const [showViewer, setShowViewer] = useState(false);
+  const [viewerUrl, setViewerUrl] = useState<string | null>(null);
+
+  const handleView = (id: string) => {
+    setViewerUrl(`/api/download/${id}`);
+    setShowViewer(true);
+  };
+
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-white font-sans selection:bg-blue-500/30 overflow-x-hidden">
+      {/* 3D Viewer Modal */}
+      <AnimatePresence>
+        {showViewer && viewerUrl && (
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-xl flex items-center justify-center p-4 md:p-10"
+          >
+            <motion.div 
+              initial={{ scale: 0.9, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.9, y: 20 }}
+              className="relative w-full max-w-5xl h-full max-h-[80vh] bg-white/[0.02] border border-white/10 rounded-[32px] overflow-hidden flex flex-col"
+            >
+              <div className="p-6 border-b border-white/5 flex justify-between items-center bg-black/20">
+                <div className="flex items-center gap-3">
+                  <Box className="w-5 h-5 text-blue-400" />
+                  <span className="font-bold tracking-tight">Visualização 3D Real-time</span>
+                </div>
+                <button 
+                  onClick={() => setShowViewer(false)}
+                  className="p-2 hover:bg-white/10 rounded-full transition-colors"
+                >
+                  <X className="w-6 h-6" />
+                </button>
+              </div>
+              
+              <div className="flex-1 relative bg-[#111]">
+                {React.createElement('model-viewer', {
+                  src: viewerUrl,
+                  'camera-controls': true,
+                  'auto-rotate': true,
+                  'shadow-intensity': "1",
+                  'environment-image': "neutral",
+                  exposure: "1",
+                  style: { width: '100%', height: '100%', backgroundColor: '#111' },
+                  ar: true
+                } as any, (
+                  <div slot="progress-bar" className="absolute inset-0 flex items-center justify-center bg-black/50">
+                    <Loader2 className="w-10 h-10 animate-spin text-blue-500" />
+                  </div>
+                ))}
+              </div>
+
+              <div className="p-6 bg-black/40 text-center">
+                <p className="text-sm text-[#94a3b8]">Use o mouse para rotacionar e o scroll para dar zoom</p>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Background Glows */}
       <div className="fixed inset-0 glow-bg pointer-events-none z-0" />
 
@@ -170,7 +236,20 @@ export default function App() {
                           ID: {h.id.slice(0, 8)}
                         </div>
                       </div>
-                      <Download className="w-3 h-3 text-[#94a3b8] group-hover:text-white" />
+                      <div className="flex gap-2">
+                        <button 
+                          onClick={(e) => { e.stopPropagation(); handleView(h.id); }}
+                          className="p-1.5 hover:bg-white/10 rounded-lg text-[#94a3b8] hover:text-white transition-colors"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                        <button 
+                          onClick={(e) => { e.stopPropagation(); handleDownloadHistory(h.id); }}
+                          className="p-1.5 hover:bg-white/10 rounded-lg text-[#94a3b8] hover:text-white transition-colors"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   </motion.div>
                 ))
@@ -264,44 +343,78 @@ export default function App() {
                   key="status-panel"
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="w-full max-w-[480px] bg-black/20 border border-white/10 rounded-[20px] p-6 text-left"
+                  className="w-full max-w-[520px] bg-black/40 backdrop-blur-xl border border-white/10 rounded-[24px] p-6 md:p-8 text-left shadow-2xl"
                 >
                   <div className="flex justify-between items-center mb-4 gap-4">
                     <div className="text-sm truncate">
-                      Processando: <span className="font-semibold">{task?.filename}</span>
+                      Status: <span className="font-semibold text-blue-400">{task?.filename}</span>
                     </div>
-                    <div className="flex items-center gap-2 text-xs text-[#fbbf24] whitespace-nowrap">
+                    <div className="flex items-center gap-2 text-xs font-mono text-[#fbbf24] whitespace-nowrap">
                       <div className={`w-2 h-2 rounded-full bg-[#fbbf24] shadow-[0_0_8px_#fbbf24] ${task?.status === 'processing' ? 'animate-pulse' : ''}`} />
-                      {task?.status === 'done' ? '100%' : task?.status === 'error' ? 'Erro' : '65%'}
+                      {task?.status === 'done' ? '100%' : task?.status === 'error' ? 'Erro' : `${task?.progress || 0}%`}
                     </div>
                   </div>
 
-                  <div className="h-[6px] bg-white/10 rounded-full overflow-hidden mb-6">
+                  {/* Progress Bar */}
+                  <div className="h-[8px] bg-white/5 rounded-full overflow-hidden mb-6 border border-white/5">
                     <motion.div 
                       initial={{ width: 0 }}
-                      animate={{ width: task?.status === 'done' ? '100%' : task?.status === 'error' ? '0%' : '65%' }}
-                      className="h-full bg-gradient-to-r from-[#3b82f6] to-[#8b5cf6] shadow-[0_0_15px_rgba(59,130,246,0.5)]"
+                      animate={{ width: task?.status === 'done' ? '100%' : task?.status === 'error' ? '0%' : `${task?.progress || 0}%` }}
+                      className="h-full bg-gradient-to-r from-[#3b82f6] via-[#8b5cf6] to-[#3b82f6] bg-[length:200%_100%] animate-shimmer shadow-[0_0_20px_rgba(59,130,246,0.4)]"
                     />
                   </div>
 
-                  <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
+                  {/* Timeline / Logs */}
+                  <div className="mb-8 space-y-3 max-h-[160px] overflow-y-auto pr-2 custom-scrollbar">
+                    <div className="text-[10px] uppercase tracking-widest font-bold text-[#94a3b8] mb-2">Linha do Tempo</div>
+                    {task?.logs && task.logs.length > 0 ? (
+                      task.logs.map((log, idx) => (
+                        <motion.div 
+                          key={idx}
+                          initial={{ opacity: 0, x: -5 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          className="flex items-start gap-3 text-[12px]"
+                        >
+                          <div className="mt-1.5 w-1.5 h-1.5 rounded-full bg-blue-500/50 shrink-0" />
+                          <span className={idx === task.logs!.length - 1 ? "text-white font-medium" : "text-[#94a3b8]"}>
+                            {log}
+                          </span>
+                        </motion.div>
+                      ))
+                    ) : (
+                      <div className="flex items-start gap-3 text-[12px] text-[#94a3b8] animate-pulse">
+                        <div className="mt-1.5 w-1.5 h-1.5 rounded-full bg-white/20 shrink-0" />
+                        Iniciando motores de conversão...
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row justify-between items-center gap-4 pt-4 border-t border-white/5">
                     <div className="text-[13px] text-[#94a3b8]">
-                      {task?.status === 'done' ? 'Pronto para download' : task?.status === 'error' ? 'Falha na conversão' : 'Estimado: 12 segundos'}
+                      {task?.status === 'done' ? 'Conversão finalizada!' : task?.status === 'error' ? 'Falha no processo' : 'Processando em nuvem...'}
                     </div>
                     
                     {task?.status === 'done' ? (
-                      <button
-                        onClick={handleDownload}
-                        className="w-full sm:w-auto px-6 py-3 bg-white text-black rounded-xl font-bold text-sm hover:bg-[#3b82f6] hover:text-white transition-all active:scale-95"
-                      >
-                        Baixar .GLB
-                      </button>
+                      <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
+                        <button
+                          onClick={() => handleView(task.id)}
+                          className="px-6 py-3 bg-white/5 text-white border border-white/10 rounded-xl font-bold text-sm hover:bg-white/10 transition-all active:scale-95 flex items-center justify-center gap-2"
+                        >
+                          <Eye className="w-4 h-4" /> Visualizar
+                        </button>
+                        <button
+                          onClick={handleDownload}
+                          className="px-8 py-3 bg-white text-black rounded-xl font-bold text-sm hover:bg-[#3b82f6] hover:text-white transition-all active:scale-95 shadow-lg shadow-white/5"
+                        >
+                          Baixar .GLB
+                        </button>
+                      </div>
                     ) : (
                       <button
                         disabled
-                        className="w-full sm:w-auto px-6 py-3 bg-[#333] text-[#777] rounded-xl font-bold text-sm cursor-not-allowed"
+                        className="w-full sm:w-auto px-8 py-3 bg-white/5 text-white/20 border border-white/10 rounded-xl font-bold text-sm cursor-not-allowed flex items-center justify-center gap-2"
                       >
-                        {task?.status === 'error' ? 'Erro' : 'Aguardando...'}
+                        {task?.status === 'error' ? 'Erro' : <><Loader2 className="w-4 h-4 animate-spin" /> {task?.progress || 0}%</>}
                       </button>
                     )}
                   </div>
