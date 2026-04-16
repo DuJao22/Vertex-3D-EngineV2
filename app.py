@@ -9,7 +9,8 @@ from werkzeug.utils import secure_filename
 base_dir = os.path.abspath(os.path.dirname(__file__))
 static_dir = os.path.join(base_dir, 'dist')
 
-app = Flask(__name__, static_folder=static_dir, template_folder=static_dir)
+# static_url_path='' allows serving assets from the root (e.g., /assets/...)
+app = Flask(__name__, static_folder=static_dir, static_url_path='')
 
 # Configuration
 UPLOAD_FOLDER = os.path.join(base_dir, 'uploads')
@@ -67,12 +68,16 @@ def process_conversion(task_id, input_path, output_path):
         tasks[task_id]['error'] = str(e)
         print(f"Task exception: {str(e)}")
 
-@app.route('/')
-def index():
-    # In production, serve the React build
+@app.route('/', defaults={'path': ''})
+@app.route('/<path:path>')
+def serve(path):
+    # If the path exists in the static folder, serve it
+    if path != "" and os.path.exists(os.path.join(app.static_folder, path)):
+        return send_from_directory(app.static_folder, path)
+    # Otherwise, serve index.html (standard SPA pattern)
     return send_from_directory(app.static_folder, 'index.html')
 
-@app.route('/upload', methods=['POST'])
+@app.route('/api/upload', methods=['POST'])
 def upload_file():
     if 'file' not in request.files:
         return jsonify({'error': 'No file part'}), 400
@@ -104,7 +109,7 @@ def upload_file():
     
     return jsonify({'error': 'File type not allowed'}), 400
 
-@app.route('/status/<task_id>', methods=['GET'])
+@app.route('/api/status/<task_id>', methods=['GET'])
 def get_status(task_id):
     task = tasks.get(task_id)
     if not task:
@@ -112,7 +117,7 @@ def get_status(task_id):
     
     return jsonify(task)
 
-@app.route('/download/<task_id>', methods=['GET'])
+@app.route('/api/download/<task_id>', methods=['GET'])
 def download_file(task_id):
     task = tasks.get(task_id)
     if not task or task['status'] != 'done':
