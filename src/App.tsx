@@ -1,0 +1,320 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import { 
+  Upload, 
+  FileBox, 
+  CheckCircle2, 
+  AlertCircle, 
+  Download, 
+  Loader2, 
+  Box, 
+  Cpu, 
+  Zap,
+  ArrowRight,
+  ShieldCheck
+} from 'lucide-react';
+
+type TaskStatus = 'pending' | 'processing' | 'done' | 'error';
+
+interface Task {
+  id: string;
+  status: TaskStatus;
+  filename: string;
+  error?: string;
+}
+
+export default function App() {
+  const [file, setFile] = useState<File | null>(null);
+  const [taskId, setTaskId] = useState<string | null>(null);
+  const [task, setTask] = useState<Task | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const pollInterval = useRef<NodeJS.Timeout | null>(null);
+
+  // Poll for status
+  useEffect(() => {
+    if (taskId && (!task || (task.status !== 'done' && task.status !== 'error'))) {
+      pollInterval.current = setInterval(async () => {
+        try {
+          const res = await fetch(`/api/status/${taskId}`);
+          if (res.ok) {
+            const data = await res.json();
+            setTask(data);
+            if (data.status === 'done' || data.status === 'error') {
+              if (pollInterval.current) clearInterval(pollInterval.current);
+            }
+          }
+        } catch (err) {
+          console.error("Polling error:", err);
+        }
+      }, 2000);
+    }
+
+    return () => {
+      if (pollInterval.current) clearInterval(pollInterval.current);
+    };
+  }, [taskId, task]);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      const selectedFile = e.target.files[0];
+      if (selectedFile.name.endsWith('.blend')) {
+        setFile(selectedFile);
+      } else {
+        alert("Por favor, selecione um arquivo .blend");
+      }
+    }
+  };
+
+  const handleUpload = async () => {
+    if (!file) return;
+
+    setIsUploading(true);
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+      const res = await fetch('/api/upload', {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        setTaskId(data.task_id);
+        setTask({ id: data.task_id, status: 'pending', filename: file.name });
+      } else {
+        const err = await res.json();
+        alert(err.error || "Erro no upload");
+      }
+    } catch (err) {
+      console.error("Upload error:", err);
+      alert("Erro ao conectar com o servidor");
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const handleDownload = () => {
+    if (taskId) {
+      window.location.href = `/api/download/${taskId}`;
+    }
+  };
+
+  const reset = () => {
+    setFile(null);
+    setTaskId(null);
+    setTask(null);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#0a0a0a] text-white font-sans selection:bg-blue-500/30 overflow-x-hidden">
+      {/* Background Glows */}
+      <div className="fixed inset-0 glow-bg pointer-events-none z-0" />
+
+      <div className="relative z-10 flex flex-col lg:grid lg:grid-cols-[280px_1fr] min-h-screen p-4 md:p-6 gap-4 md:gap-6">
+        {/* Sidebar / Top Bar on Mobile */}
+        <aside className="glass-panel rounded-[24px] p-6 md:p-8 flex flex-col shrink-0">
+          <div className="flex items-center gap-3 mb-8 lg:mb-12">
+            <div className="w-8 h-8 bg-gradient-to-br from-[#3b82f6] to-[#8b5cf6] rounded-lg shadow-lg shadow-blue-500/20 flex-shrink-0" />
+            <span className="text-xl md:text-2xl font-extrabold tracking-tighter">BlenderFlux</span>
+          </div>
+
+          <div className="mb-6 lg:mb-10">
+            <div className="text-[10px] md:text-[11px] uppercase tracking-widest font-bold text-[#94a3b8] mb-4">Tarefas Recentes</div>
+            <div className="space-y-2 max-h-[200px] lg:max-h-none overflow-y-auto pr-1 custom-scrollbar">
+              {task ? (
+                <motion.div 
+                  initial={{ opacity: 0, x: -10 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  className="p-3 rounded-xl bg-white/[0.05] border border-white/10"
+                >
+                  <div className="text-[13px] font-medium truncate">{task.filename}</div>
+                  <div className="text-[11px] text-[#94a3b8] mt-1 uppercase tracking-tighter">
+                    ID: {task.id.slice(0, 8)} • {task.status === 'done' ? 'Concluído' : task.status === 'error' ? 'Erro' : 'Processando'}
+                  </div>
+                </motion.div>
+              ) : (
+                <div className="text-[13px] text-[#94a3b8] italic">Nenhuma tarefa recente</div>
+              )}
+              
+              {/* Mock history items for design fidelity */}
+              <div className="p-3 rounded-xl bg-white/[0.02] border border-transparent opacity-40 hidden lg:block">
+                <div className="text-[13px] font-medium truncate">sci_fi_helmet_v3.blend</div>
+                <div className="text-[11px] text-[#94a3b8] mt-1">12.4 MB • 2 dias atrás</div>
+              </div>
+              <div className="p-3 rounded-xl bg-white/[0.02] border border-transparent opacity-40 hidden lg:block">
+                <div className="text-[13px] font-medium truncate">low_poly_forest.blend</div>
+                <div className="text-[11px] text-[#94a3b8] mt-1">45.2 MB • 3 dias atrás</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-auto hidden lg:block">
+            <div className="text-[11px] text-[#94a3b8] leading-relaxed">
+              Cloud Engine v1.0.2<br />
+              Render Deployment
+            </div>
+          </div>
+        </aside>
+
+        {/* Main Content */}
+        <main className="flex flex-col gap-4 md:gap-6 lg:overflow-y-auto lg:pr-2 pb-8">
+          {/* Stats Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 md:gap-6">
+            <div className="glass-panel rounded-[20px] p-5 flex flex-col justify-center">
+              <div className="text-[12px] text-[#94a3b8] mb-1">Arquivos Convertidos</div>
+              <div className="text-2xl font-semibold">1.2k</div>
+            </div>
+            <div className="glass-panel rounded-[20px] p-5 flex flex-col justify-center">
+              <div className="text-[12px] text-[#94a3b8] mb-1">Tamanho Otimizado</div>
+              <div className="text-2xl font-semibold">-42%</div>
+            </div>
+            <div className="glass-panel rounded-[20px] p-5 flex flex-col justify-center">
+              <div className="text-[12px] text-[#94a3b8] mb-1">Status do Servidor</div>
+              <div className="text-2xl font-semibold text-[#10b981]">Online</div>
+            </div>
+          </div>
+
+          {/* Converter Card */}
+          <div className="flex-1 glass-panel rounded-[24px] md:rounded-[32px] flex flex-col items-center justify-center text-center p-6 md:p-12 relative overflow-hidden min-h-[400px]">
+            <AnimatePresence mode="wait">
+              {!taskId ? (
+                <motion.div
+                  key="upload-zone"
+                  initial={{ opacity: 0, scale: 0.95 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 1.05 }}
+                  className={`
+                    w-full max-w-[480px] p-8 md:p-12 border-2 border-dashed rounded-[24px] cursor-pointer transition-all duration-500
+                    ${isDragging ? 'border-[#3b82f6] bg-[#3b82f6]/5' : 'border-white/10 bg-white/[0.01] hover:border-[#3b82f6]/50 hover:bg-[#3b82f6]/3'}
+                  `}
+                  onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+                  onDragLeave={() => setIsDragging(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDragging(false);
+                    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                      const f = e.dataTransfer.files[0];
+                      if (f.name.endsWith('.blend')) setFile(f);
+                    }
+                  }}
+                  onClick={() => document.getElementById('file-input')?.click()}
+                >
+                  <input id="file-input" type="file" accept=".blend" className="hidden" onChange={handleFileChange} />
+                  
+                  <div className="text-4xl md:text-5xl mb-6">📦</div>
+                  <h2 className="text-2xl md:text-3xl font-bold tracking-tight mb-3">Conversor .blend Pro</h2>
+                  <p className="text-[#94a3b8] mb-8 text-sm md:text-base max-w-[320px] mx-auto">
+                    Arraste e solte seu arquivo Blender para gerar um GLB otimizado instantaneamente.
+                  </p>
+
+                  {file ? (
+                    <div className="space-y-4">
+                      <div className="px-4 py-2 bg-white/5 rounded-lg inline-block font-medium border border-white/10 text-sm truncate max-w-full">
+                        {file.name}
+                      </div>
+                      <button
+                        onClick={(e) => { e.stopPropagation(); handleUpload(); }}
+                        disabled={isUploading}
+                        className="w-full py-4 bg-white text-black rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-[#3b82f6] hover:text-white transition-all active:scale-95 disabled:opacity-50"
+                      >
+                        {isUploading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Zap className="w-5 h-5" />}
+                        {isUploading ? 'Enviando...' : 'Iniciar Conversão'}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="px-6 py-3 bg-white/5 rounded-xl inline-block font-medium border border-white/10 group-hover:border-[#3b82f6]/30 transition-colors text-sm md:text-base">
+                      Selecionar Arquivo
+                    </div>
+                  )}
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="status-panel"
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="w-full max-w-[480px] bg-black/20 border border-white/10 rounded-[20px] p-6 text-left"
+                >
+                  <div className="flex justify-between items-center mb-4 gap-4">
+                    <div className="text-sm truncate">
+                      Processando: <span className="font-semibold">{task?.filename}</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-xs text-[#fbbf24] whitespace-nowrap">
+                      <div className={`w-2 h-2 rounded-full bg-[#fbbf24] shadow-[0_0_8px_#fbbf24] ${task?.status === 'processing' ? 'animate-pulse' : ''}`} />
+                      {task?.status === 'done' ? '100%' : task?.status === 'error' ? 'Erro' : '65%'}
+                    </div>
+                  </div>
+
+                  <div className="h-[6px] bg-white/10 rounded-full overflow-hidden mb-6">
+                    <motion.div 
+                      initial={{ width: 0 }}
+                      animate={{ width: task?.status === 'done' ? '100%' : task?.status === 'error' ? '0%' : '65%' }}
+                      className="h-full bg-gradient-to-r from-[#3b82f6] to-[#8b5cf6] shadow-[0_0_15px_rgba(59,130,246,0.5)]"
+                    />
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
+                    <div className="text-[13px] text-[#94a3b8]">
+                      {task?.status === 'done' ? 'Pronto para download' : task?.status === 'error' ? 'Falha na conversão' : 'Estimado: 12 segundos'}
+                    </div>
+                    
+                    {task?.status === 'done' ? (
+                      <button
+                        onClick={handleDownload}
+                        className="w-full sm:w-auto px-6 py-3 bg-white text-black rounded-xl font-bold text-sm hover:bg-[#3b82f6] hover:text-white transition-all active:scale-95"
+                      >
+                        Baixar .GLB
+                      </button>
+                    ) : (
+                      <button
+                        disabled
+                        className="w-full sm:w-auto px-6 py-3 bg-[#333] text-[#777] rounded-xl font-bold text-sm cursor-not-allowed"
+                      >
+                        {task?.status === 'error' ? 'Erro' : 'Aguardando...'}
+                      </button>
+                    )}
+                  </div>
+
+                  {task?.status === 'error' && (
+                    <div className="mt-4 p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-xs text-red-400 break-words">
+                      {task.error || 'Erro desconhecido'}
+                    </div>
+                  )}
+
+                  {(task?.status === 'done' || task?.status === 'error') && (
+                    <button 
+                      onClick={reset}
+                      className="mt-6 w-full py-2 text-xs text-[#94a3b8] hover:text-white transition-colors uppercase tracking-widest font-bold"
+                    >
+                      Converter outro arquivo
+                    </button>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          {/* Bottom Info */}
+          <div className="flex flex-wrap justify-center gap-4 md:gap-10 text-[#94a3b8] text-[10px] md:text-[12px] mb-4">
+            <span className="flex items-center gap-2"><Cpu className="w-3 h-3" /> Compressão DRACO ativa</span>
+            <span className="flex items-center gap-2"><Box className="w-3 h-3" /> Texturas 2K</span>
+            <span className="flex items-center gap-2"><Zap className="w-3 h-3" /> Malha Decimada</span>
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}
+
+function FeatureCard({ icon, title, desc }: { icon: React.ReactNode, title: string, desc: string }) {
+  return (
+    <div className="p-6 rounded-2xl bg-white/[0.02] border border-white/10 hover:border-white/20 transition-colors group">
+      <div className="mb-4 inline-flex items-center justify-center w-10 h-10 rounded-lg bg-white/5 border border-white/10 group-hover:scale-110 transition-transform">
+        {icon}
+      </div>
+      <h4 className="font-bold mb-2">{title}</h4>
+      <p className="text-sm text-white/40 leading-relaxed">{desc}</p>
+    </div>
+  );
+}

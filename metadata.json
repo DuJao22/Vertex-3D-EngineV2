@@ -1,0 +1,6 @@
+{
+  "name": "Blend2GLB Pro",
+  "description": "Conversor profissional de arquivos .blend para .glb com processamento em background e otimização automática.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
