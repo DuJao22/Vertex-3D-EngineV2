@@ -2,14 +2,18 @@ import os
 import uuid
 import subprocess
 import threading
-from flask import Flask, request, jsonify, send_from_directory, render_template
+from flask import Flask, request, jsonify, send_from_directory
 from werkzeug.utils import secure_filename
 
-app = Flask(__name__, static_folder='dist', template_folder='dist')
+# Use absolute path for static folder to avoid issues in different environments
+base_dir = os.path.abspath(os.path.dirname(__file__))
+static_dir = os.path.join(base_dir, 'dist')
+
+app = Flask(__name__, static_folder=static_dir, template_folder=static_dir)
 
 # Configuration
-UPLOAD_FOLDER = 'uploads'
-OUTPUT_FOLDER = 'outputs'
+UPLOAD_FOLDER = os.path.join(base_dir, 'uploads')
+OUTPUT_FOLDER = os.path.join(base_dir, 'outputs')
 ALLOWED_EXTENSIONS = {'blend'}
 
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER

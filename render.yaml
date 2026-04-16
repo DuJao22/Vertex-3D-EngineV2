@@ -1,11 +1,9 @@
 services:
   - type: web
     name: blend2glb-pro
-    env: python
-    buildCommand: |
-      apt-get update && apt-get install -y blender
-      pip install -r requirements.txt
-    startCommand: gunicorn app:app
+    env: docker
+    plan: free
+    region: ohio
     envVars:
-      - key: PYTHON_VERSION
-        value: 3.11.7
+      - key: PORT
+        value: 10000

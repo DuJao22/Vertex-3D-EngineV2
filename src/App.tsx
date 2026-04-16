@@ -107,6 +107,37 @@ export default function App() {
     setTask(null);
   };
 
+  const [history, setHistory] = useState<Task[]>([]);
+
+  // Load history from localStorage on mount
+  useEffect(() => {
+    const savedHistory = localStorage.getItem('blend2glb_history');
+    if (savedHistory) {
+      try {
+        setHistory(JSON.parse(savedHistory));
+      } catch (e) {
+        console.error("Error parsing history", e);
+      }
+    }
+  }, []);
+
+  // Update history when task status changes to done
+  useEffect(() => {
+    if (task && task.status === 'done') {
+      setHistory(prev => {
+        const exists = prev.find(h => h.id === task.id);
+        if (exists) return prev;
+        const newHistory = [task, ...prev].slice(0, 10); // Keep last 10
+        localStorage.setItem('blend2glb_history', JSON.stringify(newHistory));
+        return newHistory;
+      });
+    }
+  }, [task]);
+
+  const handleDownloadHistory = (id: string) => {
+    window.location.href = `/api/download/${id}`;
+  };
+
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-white font-sans selection:bg-blue-500/30 overflow-x-hidden">
       {/* Background Glows */}
@@ -120,37 +151,36 @@ export default function App() {
             <span className="text-xl md:text-2xl font-extrabold tracking-tighter">BlenderFlux</span>
           </div>
 
-          <div className="mb-6 lg:mb-10">
-            <div className="text-[10px] md:text-[11px] uppercase tracking-widest font-bold text-[#94a3b8] mb-4">Tarefas Recentes</div>
-            <div className="space-y-2 max-h-[200px] lg:max-h-none overflow-y-auto pr-1 custom-scrollbar">
-              {task ? (
-                <motion.div 
-                  initial={{ opacity: 0, x: -10 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  className="p-3 rounded-xl bg-white/[0.05] border border-white/10"
-                >
-                  <div className="text-[13px] font-medium truncate">{task.filename}</div>
-                  <div className="text-[11px] text-[#94a3b8] mt-1 uppercase tracking-tighter">
-                    ID: {task.id.slice(0, 8)} • {task.status === 'done' ? 'Concluído' : task.status === 'error' ? 'Erro' : 'Processando'}
-                  </div>
-                </motion.div>
+          <div className="mb-6 lg:mb-10 flex-1 flex flex-col overflow-hidden">
+            <div className="text-[10px] md:text-[11px] uppercase tracking-widest font-bold text-[#94a3b8] mb-4">Histórico de Downloads</div>
+            <div className="space-y-2 overflow-y-auto pr-1 custom-scrollbar flex-1">
+              {history.length > 0 ? (
+                history.map((h) => (
+                  <motion.div 
+                    key={h.id}
+                    initial={{ opacity: 0, x: -10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    className="p-3 rounded-xl bg-white/[0.05] border border-white/10 hover:bg-white/[0.08] transition-colors cursor-pointer group"
+                    onClick={() => handleDownloadHistory(h.id)}
+                  >
+                    <div className="flex justify-between items-start gap-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="text-[13px] font-medium truncate group-hover:text-blue-400 transition-colors">{h.filename.replace('.blend', '.glb')}</div>
+                        <div className="text-[11px] text-[#94a3b8] mt-1 uppercase tracking-tighter">
+                          ID: {h.id.slice(0, 8)}
+                        </div>
+                      </div>
+                      <Download className="w-3 h-3 text-[#94a3b8] group-hover:text-white" />
+                    </div>
+                  </motion.div>
+                ))
               ) : (
-                <div className="text-[13px] text-[#94a3b8] italic">Nenhuma tarefa recente</div>
+                <div className="text-[13px] text-[#94a3b8] italic px-1">Nenhum download disponível</div>
               )}
-              
-              {/* Mock history items for design fidelity */}
-              <div className="p-3 rounded-xl bg-white/[0.02] border border-transparent opacity-40 hidden lg:block">
-                <div className="text-[13px] font-medium truncate">sci_fi_helmet_v3.blend</div>
-                <div className="text-[11px] text-[#94a3b8] mt-1">12.4 MB • 2 dias atrás</div>
-              </div>
-              <div className="p-3 rounded-xl bg-white/[0.02] border border-transparent opacity-40 hidden lg:block">
-                <div className="text-[13px] font-medium truncate">low_poly_forest.blend</div>
-                <div className="text-[11px] text-[#94a3b8] mt-1">45.2 MB • 3 dias atrás</div>
-              </div>
             </div>
           </div>
 
-          <div className="mt-auto hidden lg:block">
+          <div className="mt-auto hidden lg:block pt-6 border-t border-white/5">
             <div className="text-[11px] text-[#94a3b8] leading-relaxed">
               Cloud Engine v1.0.2<br />
               Render Deployment
